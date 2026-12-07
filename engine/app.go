@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/TouchBistro/goutils/errors"
@@ -289,6 +290,15 @@ func (e *Engine) AppDesktopRun(ctx context.Context, appName string, opts AppDesk
 	return nil
 }
 
+// appBuildKeys returns the keys in keys that are app builds, dropping debug symbol
+// archives (e.g. <sha>.TouchBistro.dSYMs.tgz) uploaded next to the build.
+func appBuildKeys(keys []string) []string {
+	return slices.DeleteFunc(slices.Clone(keys), func(key string) bool {
+		name := path.Base(key)
+		return strings.Contains(name, ".dSYMs.") || strings.Contains(name, ".dSYM.")
+	})
+}
+
 func (e *Engine) downloadApp(ctx context.Context, a app.App, appType app.Type, op errors.Op) (string, error) {
 	tracker := progress.TrackerFromContext(ctx)
 	storageProvider, err := e.getStorageProvider(a.Storage.Provider)
@@ -308,6 +318,7 @@ func (e *Engine) downloadApp(ctx context.Context, a app.App, appType app.Type, o
 			Reason: fmt.Sprintf("failed to list builds in %s in dir %s", a.Storage.Provider, remoteDir),
 		})
 	}
+	remoteBuilds = appBuildKeys(remoteBuilds)
 	if len(remoteBuilds) == 0 {
 		return "", errors.New(errkind.Invalid, fmt.Sprintf("no builds found for %s", remoteDir), op)
 	} else if len(remoteBuilds) > 1 {
